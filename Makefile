@@ -3,6 +3,9 @@ PTHREAD ::= 0
 BUILDKIT ::= 0
 EMSCRIPTEN_FLAGS := -fexceptions
 DOCKER_EXTRA_ARGS :=
+OPENSCAD_REPO ?= https://github.com/ranchhandrobotics/openscad.git
+OPENSCAD_BRANCH ?= feature/color_export
+FONTCONFIG_REVISION ?= 9b53fa0c6e8a0a3dced6fc49792da77223f36c04
 
 ifeq ($(strip $(ENV)),debug)
 		CMAKE_BUILD_TYPE := Debug
@@ -214,7 +217,10 @@ libs/eigen:
 	git -c core.autocrlf=false clone https://gitlab.com/libeigen/eigen.git ${SHALLOW} ${SINGLE_BRANCH} $@
 
 libs/fontconfig:
-	git -c core.autocrlf=false clone https://gitlab.freedesktop.org/fontconfig/fontconfig ${SHALLOW} ${SINGLE_BRANCH_MAIN} $@
+	git -c core.autocrlf=false init $@
+	git -C $@ remote add origin https://gitlab.freedesktop.org/fontconfig/fontconfig.git
+	git -C $@ fetch ${SHALLOW} origin $(FONTCONFIG_REVISION)
+	git -C $@ checkout --detach FETCH_HEAD
 	git -C $@ apply ../../patches/fontconfig.patch
 
 libs/freetype:
@@ -250,7 +256,7 @@ libs/doubleconversion:
 	git -c core.autocrlf=false clone https://github.com/google/double-conversion ${SHALLOW} --branch v3.3.0 --single-branch $@
 
 libs/openscad:
-	git -c core.autocrlf=false clone --recurse https://github.com/openscad/openscad.git ${SHALLOW} ${SINGLE_BRANCH} $@
+	git -c core.autocrlf=false clone --recurse $(OPENSCAD_REPO) ${SHALLOW} --branch $(OPENSCAD_BRANCH) --single-branch $@
 
 libs/boost:
 	wget https://github.com/boostorg/boost/releases/download/boost-1.87.0/boost-1.87.0-b2-nodocs.tar.xz

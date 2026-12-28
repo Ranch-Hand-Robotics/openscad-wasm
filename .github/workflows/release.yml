@@ -1,0 +1,77 @@
+name: Publish WASM binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wasm-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          if ($env:RELEASE_TAG -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+            throw "Use a release tag containing only letters, digits, dots, underscores and hyphens."
+          }
+          git check-ref-format "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) { throw "Invalid release tag" }
+          git ls-remote --exit-code --tags origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -eq 0) {
+            git fetch --depth=1 origin "refs/tags/$env:RELEASE_TAG"
+            if ($LASTEXITCODE -ne 0) { throw "Could not fetch existing release tag" }
+            $tagRevision = git rev-list -n 1 FETCH_HEAD
+            if ($LASTEXITCODE -ne 0 -or $tagRevision -ne $env:GITHUB_SHA) {
+              throw "This tag refers to a different commit. Choose a new release tag."
+            }
+          } elseif ($LASTEXITCODE -ne 2) {
+            throw "Could not check existing release tag"
+          }
+          exit 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Build WASM and runtime
+        run: make wasm
+      - name: Package binaries and checksum
+        shell: pwsh
+        run: |
+          & ./scripts/release-collateral.ps1 -Tag $env:RELEASE_TAG
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $openscadRevision = git -C libs/openscad rev-parse HEAD
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve OpenSCAD revision" }
+            $notes = "OpenSCAD WASM collateral built from $env:GITHUB_SHA. OpenSCAD color-export source: https://github.com/ranchhandrobotics/openscad/tree/$openscadRevision"
+            gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:RELEASE_TAG --notes $notes --draft
+            if ($LASTEXITCODE -ne 0) { throw "Release creation failed" }
+          }
+          $prefix = ".release/openscad-wasm-collateral-$env:RELEASE_TAG"
+          gh release upload $env:RELEASE_TAG "$prefix.zip" "$prefix.sha256" --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Release upload failed" }
+          gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }

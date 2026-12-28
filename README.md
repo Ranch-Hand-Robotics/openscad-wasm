@@ -67,6 +67,13 @@ make test
 
 ## GitHub Release Collateral (no npm)
 
+To build and publish binaries on demand, run **Actions > Publish WASM binaries >
+Run workflow** and supply a release tag such as `v1.0.0`. The workflow builds the
+`ranchhandrobotics/openscad` `feature/color_export` fork, packages the runtime and
+WASM with a SHA256 checksum, and publishes the release as latest only after
+uploading its assets. Re-running with the same tag replaces its assets only when
+the tag still refers to the selected workflow commit; use a new tag for new code.
+
 If you want to consume OpenSCAD WASM from another repo (e.g. `babylon_ros`) without publishing to npm,
 you can package and upload the runtime collateral directly to a GitHub Release.
 

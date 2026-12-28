@@ -15,6 +15,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+if ($Tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+    throw "Invalid release tag: use only letters, digits, dots, underscores and hyphens."
+}
+& git check-ref-format "refs/tags/$Tag"
+if ($LASTEXITCODE -ne 0) {
+    throw "Invalid Git release tag: $Tag"
+}
+
 # In PowerShell 7+, avoid non-zero native exit codes being converted to terminating errors
 # so we can handle gh exit codes explicitly.
 if (Get-Variable PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
@@ -86,7 +94,11 @@ $requiredFiles = @(
 Require-Path $BuildDir
 
 foreach ($file in $requiredFiles) {
-    Require-Path (Join-Path $BuildDir $file)
+    $filePath = Join-Path $BuildDir $file
+    Require-Path $filePath
+    if ((Get-Item $filePath).Length -le 0) {
+        throw "Required file is empty: $filePath"
+    }
 }
 
 if (-not (Test-Path $OutDir)) {
